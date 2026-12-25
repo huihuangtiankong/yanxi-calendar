@@ -1,0 +1,10 @@
+node_modules/
+shots/
+.npm-cache/
+.electron-cache/
+*.log
+release/*
+!release/icon.ico
+sign-input/
+signed-test/
+signed-release/

@@ -1,0 +1,35 @@
+{
+  "name": "yanxi-calendar",
+  "productName": "研习日历",
+  "version": "1.0.0",
+  "description": "研习日历：为公考备考设计的学习日历，包含每日任务、专注计时、打卡日历、自动朗读笔记与跨设备备份。",
+  "main": "main.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "start:windowed": "electron . --windowed",
+    "serve": "node scripts/serve.mjs",
+    "make:icons": "python scripts/make-icons.py",
+    "build:single": "node scripts/build-single.mjs",
+    "build:portable": "node scripts/build-portable.mjs",
+    "test:core": "node scripts/test-core.mjs",
+    "test:notes": "node scripts/test-notes.mjs",
+    "test:backup": "node scripts/test-backup.mjs",
+    "test:iframe": "node scripts/test-iframe.mjs",
+    "test:pwa": "node scripts/test-pwa.mjs",
+    "test:mobile": "node scripts/test-mobile.mjs",
+    "test:responsive": "node scripts/test-responsive.mjs",
+    "test:single": "node scripts/test-single.mjs",
+    "test:electron": "node scripts/test-electron.mjs",
+    "test:electron-timer": "node scripts/test-electron-timer.mjs",
+    "test:packaged": "node scripts/test-packaged.mjs",
+    "verify:metadata": "node scripts/verify-exe.mjs"
+  },
+  "devDependencies": {
+    "electron": "^37.2.6",
+    "playwright-core": "^1.66.1",
+    "pe-library": "^2.0.3",
+    "resedit": "^3.1.1"
+  }
+}

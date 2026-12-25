@@ -1,0 +1,153 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # 还没有配置 SignPath 时，推送 tag 不构建也不发布。
+    if: vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG != ''
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      YANXI_BRAND_EXE: '1'
+      YANXI_SIGNED_RELEASE: '1'
+    steps:
+      - name: Check SignPath configuration
+        shell: pwsh
+        env:
+          API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if (-not $env:API_TOKEN) { throw '缺少仓库机密 SIGNPATH_API_TOKEN' }
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Check release tag and compute versions
+        id: version
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json
+          if ($pkg.version -notmatch '^\d+\.\d+\.\d+$') { throw 'package.json version must be x.y.z' }
+          if ("v$($pkg.version)" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match package.json version v$($pkg.version)"
+          }
+          "file_version=$($pkg.version).0" >> $env:GITHUB_OUTPUT
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build single-file app
+        run: npm run build:single
+
+      - name: Build portable app with project metadata
+        run: npm run build:portable
+
+      - name: Verify PE metadata
+        run: npm run verify:metadata
+
+      - name: Stage unsigned executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path sign-input | Out-Null
+          Copy-Item -LiteralPath "release/研习日历-win32-x64/研习日历.exe" -Destination "sign-input/研习日历.exe"
+
+      - name: Upload unsigned executable
+        id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: yanxi-calendar-exe-release-unsigned
+          path: sign-input/研习日历.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Submit release signing request to SignPath
+        id: sign
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # 在 SignPath 中人工批准签名请求后，构建会继续。
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-release
+          parameters: |
+            version: "${{ steps.version.outputs.file_version }}"
+
+      - name: Verify release signature
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath "signed-release/研习日历.exe"
+          $sig | Format-List Status, StatusMessage, @{Name='Signer';Expression={$_.SignerCertificate.Subject}}
+          if ($sig.Status -ne 'Valid') { throw "Signature status is '$($sig.Status)': $($sig.StatusMessage)" }
+          if (-not $sig.SignerCertificate -or $sig.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
+            throw "Unexpected signer certificate: $($sig.SignerCertificate.Subject)"
+          }
+
+      - name: Put the signed executable into the portable folder
+        shell: pwsh
+        run: |
+          Copy-Item -LiteralPath "signed-release/研习日历.exe" -Destination "release/研习日历-win32-x64/研习日历.exe" -Force
+
+      - name: Package the portable edition
+        shell: pwsh
+        run: |
+          $zip = "release/研习日历-Windows11便携版.zip"
+          Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
+          Compress-Archive -LiteralPath "release/研习日历-win32-x64" -DestinationPath $zip -CompressionLevel Optimal
+
+      - name: Write SHA-256 checksums
+        shell: pwsh
+        run: |
+          $files = @(
+            "release/研习日历-Windows11便携版.zip",
+            "release/研习日历-单文件版.html",
+            "release/yanxi-calendar-single.html"
+          )
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path -Leaf $file)"
+          }
+          [System.IO.File]::WriteAllLines(
+            (Join-Path (Get-Location) "release/SHA256SUMS.txt"),
+            $lines,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $assets = @(
+            "release/研习日历-Windows11便携版.zip",
+            "release/研习日历-单文件版.html",
+            "release/yanxi-calendar-single.html",
+            "release/SHA256SUMS.txt"
+          )
+          gh release view $tag --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $assets --clobber
+            gh release edit $tag --title "研习日历 $tag" --notes-file docs/release-notes.md
+          } else {
+            gh release create $tag $assets --title "研习日历 $tag" --notes-file docs/release-notes.md --verify-tag
+          }

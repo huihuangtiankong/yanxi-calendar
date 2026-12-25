@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;">
+  <title>研习日历 · 应用内阅读</title>
+  <link rel="stylesheet" href="browser.css">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="b-logo" viewBox="0 0 48 48">
+      <rect width="48" height="48" rx="14" fill="#E5955C"/>
+      <path d="M14 15h20a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V18a3 3 0 0 1 3-3Z" fill="#FFF8EC"/>
+      <path d="M11 21h26" stroke="#1D5C4F" stroke-width="2.6"/>
+      <path d="M17 10v7M31 10v7" stroke="#FFF8EC" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="m18 29 4 4 8-9" fill="none" stroke="#1D5C4F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="b-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="b-forward" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="b-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 0 1-12.8 5.3M4.5 12a7.5 7.5 0 0 1 12.8-5.3M18.5 3.5v4h-4M5.5 20.5v-4h4"/></symbol>
+    <symbol id="b-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+    <symbol id="b-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="b-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="b-fullscreen" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5"/></symbol>
+    <symbol id="b-exit-fullscreen" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M15 20v-5h5M9 20v-5H4"/></symbol>
+    <symbol id="b-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 4.5 6.2 4.5 9S15 17.8 12 21c-3-3.2-4.5-6.2-4.5-9S9 6.2 12 3Z"/></symbol>
+    <symbol id="b-alert" viewBox="0 0 24 24"><path d="M12 3.5 21 20H3L12 3.5Z"/><path d="M12 9.5v4.5M12 17h.01"/></symbol>
+    <symbol id="b-bell" viewBox="0 0 24 24"><path d="M6 9.5a6 6 0 0 1 12 0c0 4 1.5 5.5 2 6.5H4c.5-1 2-2.5 2-6.5ZM10 20a2 2 0 0 0 4 0"/></symbol>
+  </svg>
+
+  <div class="browser-app">
+    <header class="browser-bar">
+      <div class="browser-brand">
+        <svg class="brand-logo" aria-hidden="true"><use href="#b-logo"></use></svg>
+        <div class="brand-copy">
+          <strong>研习日历</strong>
+          <span>应用内阅读</span>
+        </div>
+      </div>
+      <div class="browser-nav">
+        <button class="bar-icon" id="backBtn" type="button" title="后退" aria-label="后退" disabled><svg><use href="#b-back"></use></svg></button>
+        <button class="bar-icon" id="forwardBtn" type="button" title="前进" aria-label="前进" disabled><svg><use href="#b-forward"></use></svg></button>
+        <button class="bar-icon" id="reloadBtn" type="button" title="刷新页面" aria-label="刷新页面"><svg><use href="#b-refresh"></use></svg></button>
+      </div>
+      <div class="address" title="当前网页地址">
+        <span class="address-dot"></span>
+        <div class="address-copy">
+          <strong id="pageTitle">正在打开网页…</strong>
+          <span id="pageUrl"></span>
+        </div>
+      </div>
+      <div class="browser-actions">
+        <button class="bar-action" id="externalBtn" type="button" title="在系统浏览器中打开" aria-label="在系统浏览器中打开"><svg><use href="#b-external"></use></svg><span>外部浏览器</span></button>
+        <button class="bar-icon" id="fullscreenBtn" type="button" title="切换全屏" aria-label="切换全屏"><svg><use href="#b-fullscreen"></use></svg></button>
+        <button class="bar-back" id="closeBtn" type="button" title="关闭网页并返回研习日历" aria-label="关闭网页并返回研习日历"><svg><use href="#b-back"></use></svg><span>返回研习日历</span></button>
+      </div>
+    </header>
+    <div class="load-line" id="loadLine" aria-hidden="true"><span></span></div>
+    <div class="browser-notice" id="notice" hidden role="status" aria-live="polite">
+      <span class="notice-icon"><svg><use href="#b-bell"></use></svg></span>
+      <div class="notice-copy">
+        <span>计时结束</span>
+        <strong id="noticeTitle">已完成学习</strong>
+        <p id="noticeBody"></p>
+      </div>
+      <div class="notice-actions">
+        <button class="notice-primary" id="noticeGoBtn" type="button">返回查看</button>
+        <button class="notice-soft" id="noticeDismissBtn" type="button">继续浏览</button>
+        <button class="notice-close" id="noticeCloseBtn" type="button" title="关闭提醒" aria-label="关闭提醒"><svg><use href="#b-close"></use></svg></button>
+      </div>
+    </div>
+    <main class="browser-stage is-loading" id="stage">
+      <webview id="view" partition="persist:study-web" allowpopups></webview>
+      <div class="browser-loading" id="loading">
+        <span class="spinner" aria-hidden="true"></span>
+        <p>正在打开网页…</p>
+        <small id="loadingUrl"></small>
+      </div>
+      <div class="browser-error" id="errorPanel" hidden>
+        <span class="error-icon"><svg><use href="#b-alert"></use></svg></span>
+        <h2>这个页面暂时打不开</h2>
+        <p><span id="errorText">可能是网络连接不稳定，或网站暂时无法访问。</span></p>
+        <div class="error-actions">
+          <button class="primary-btn" id="retryBtn" type="button"><svg><use href="#b-refresh"></use></svg>重新加载</button>
+          <button class="soft-btn" id="errorExternalBtn" type="button"><svg><use href="#b-external"></use></svg>在浏览器中打开</button>
+        </div>
+      </div>
+    </main>
+    <footer class="browser-foot">
+      <span><svg><use href="#b-globe"></use></svg>网页在研习日历内打开，关闭后自动回到学习日历</span>
+      <span id="footStatus">正在连接</span>
+    </footer>
+  </div>
+  <script src="browser.js"></script>
+</body>
+</html>

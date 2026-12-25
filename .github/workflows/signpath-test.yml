@@ -1,0 +1,113 @@
+name: Test-sign Windows executable
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: signpath-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test-sign:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      YANXI_BRAND_EXE: '1'
+      YANXI_SIGNED_RELEASE: '1'
+    steps:
+      - name: Check SignPath configuration
+        shell: pwsh
+        env:
+          ORG_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          CONFIG_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if (-not $env:ORG_ID) { throw '缺少仓库变量 SIGNPATH_ORGANIZATION_ID' }
+          if (-not $env:PROJECT_SLUG) { throw '缺少仓库变量 SIGNPATH_PROJECT_SLUG' }
+          if (-not $env:CONFIG_SLUG) { throw '缺少仓库变量 SIGNPATH_ARTIFACT_CONFIGURATION_SLUG' }
+          if (-not $env:API_TOKEN) { throw '缺少仓库机密 SIGNPATH_API_TOKEN' }
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build single-file app
+        run: npm run build:single
+
+      - name: Build portable app with project metadata
+        run: npm run build:portable
+
+      - name: Verify PE metadata
+        run: npm run verify:metadata
+
+      - name: Stage unsigned executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path sign-input | Out-Null
+          Copy-Item -LiteralPath "release/研习日历-win32-x64/研习日历.exe" -Destination "sign-input/研习日历.exe"
+
+      - name: Upload unsigned executable
+        id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: yanxi-calendar-exe-unsigned
+          path: sign-input/研习日历.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Compute SignPath parameters
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'package.json version must be x.y.z' }
+          "file_version=$version.0" >> $env:GITHUB_OUTPUT
+
+      - name: Submit test signing request to SignPath
+        id: sign
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 600
+          output-artifact-directory: signed-test
+          parameters: |
+            version: "${{ steps.version.outputs.file_version }}"
+
+      - name: Inspect test signature
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath "signed-test/研习日历.exe"
+          $sig | Format-List Status, StatusMessage, @{Name='Signer';Expression={$_.SignerCertificate.Subject}}
+          if ($sig.Status -eq 'NotSigned') { throw 'SignPath did not return a signed executable.' }
+          @"
+          ### SignPath test signing request
+
+          - Signing policy: `test-signing` (test certificate, not for public release)
+          - Signing request: ${{ steps.sign.outputs.signing-request-web-url }}
+          - Signature status on this runner: $($sig.Status)
+          "@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload test-signed executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: yanxi-calendar-exe-test-signed
+          path: signed-test/研习日历.exe
+          if-no-files-found: error
+          retention-days: 7
